@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use App\Models\User;
 
 class AuthManager extends Controller
 {
-    function registration()
+    public function registration()
     {
         return view('registration');
     }
 
-    function registrationPost(Request $request)
+    public function registrationPost(Request $request)
     {
         $request->validate([
             'name' => 'required|string|max:255',
@@ -19,40 +21,49 @@ class AuthManager extends Controller
             'password' => 'required|min:6|confirmed',
         ]);
 
-        // Create the user
-        \App\Models\User::create([
-            'name' => $request->input('name'),
-            'email' => $request->input('email'),
+        $user = User::create([
+            'name'     => $request->string('name'),
+            'email'    => $request->string('email'),
             'password' => bcrypt($request->input('password')),
         ]);
 
-        return redirect()->route('login')
-            ->with('success', 'Registration successful. Please log in.');
+        // requirement says: redirect to dashboard after registration
+        Auth::login($user);
+
+        return redirect()->route('home')
+            ->with('success', 'Registration successful. Welcome!');
     }
 
-
-    function login()
+    public function login()
     {
         return view('login');
     }
 
-    function loginPost(Request $request)
+    public function loginPost(Request $request)
     {
-        $credentials = $request->only('email', 'password');
         $request->validate([
-            'email' => 'required|email',
+            'email'    => 'required|email',
             'password' => 'required|min:6',
         ]);
 
         $credentials = $request->only('email', 'password');
+        $remember = (bool) $request->input('remember', false);
 
-        if(Auth::attempt($credentials)) {
+        if (Auth::attempt($credentials, $remember)) {
+            $request->session()->regenerate();
             return redirect()->route('home')
                 ->with('success', 'You have successfully logged in.');
-            
-        }else{
-                return redirect()->route('login')
-                    ->with('error', 'Invalid email or password. Please try again.');
-            };
+        }
+
+        return back()->with('error', 'Invalid email or password.');
+    }
+
+    public function logout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->with('success', 'Logged out.');
     }
 }
